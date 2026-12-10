@@ -1,6 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import { signInAction } from "@/lib/actions/sign-in"
 import { signOutAction } from "@/lib/actions/sign-out"
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav"
 import { Avatar } from "@astryxdesign/core/Avatar"
@@ -53,7 +54,9 @@ export function Navbar({ user, workerEnabled = false }: NavbarProps) {
               ]}
             />
           ) : (
-            <Button size="sm" label="Sign in" onClick={() => router.push("/signin")} />
+            <form action={signInAction}>
+              <Button type="submit" size="sm" label="Sign in" />
+            </form>
           )}
         </HStack>
       }

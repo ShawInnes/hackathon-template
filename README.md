@@ -5,7 +5,7 @@ A Next.js 16 hackathon starter with OIDC SSO auth, PostgreSQL, and Claude Code b
 ## What's included
 
 - **Next.js 16** — App Router, TypeScript, Turbopack
-- **Auth.js v5** — OIDC SSO via PKCE (no client secret needed)
+- **Better Auth** — OIDC SSO via PKCE (no client secret needed)
 - **Prisma + PostgreSQL** — database with migrations, auto-provisioned locally via Docker Compose
 - **Astryx design system** — `@astryxdesign/core` components (Button, Card, Avatar, DropdownMenu, AppShell, ...), with Tailwind CSS as a token-backed styling escape hatch
 - **Interior micro-interactions** — [copyable React patterns](https://www.interior.dev/docs/) for motion and feedback, with `motion` included by default and coding-agent guidance for adapting them to Astryx
@@ -15,7 +15,7 @@ A Next.js 16 hackathon starter with OIDC SSO auth, PostgreSQL, and Claude Code b
 
 ## Getting started
 
-**Prerequisites:** Node.js 24, Docker (for the local Postgres container — skip if you already have a Postgres instance to point at)
+**Prerequisites:** Node.js 24 and Docker for local PostgreSQL and the mock OIDC provider.
 
 1. **Fork** this repository in Bitbucket
 2. **Install** dependencies:
@@ -26,21 +26,56 @@ A Next.js 16 hackathon starter with OIDC SSO auth, PostgreSQL, and Claude Code b
    ```bash
    cp .env.example .env
    ```
-   | Variable           | Where to get it                                    |
-   | ------------------ | -------------------------------------------------- |
-   | `AUTH_ENABLED`     | `"true"` to require OIDC sign-in, `"false"` to skip auth entirely |
-   | `AUTH_OIDC_ID`     | OIDC client ID — provided by hackathon organisers  |
-   | `AUTH_OIDC_ISSUER` | OIDC issuer URL — provided by hackathon organisers |
-   | `AUTH_SECRET`      | Run: `openssl rand -base64 32`                     |
-   | `DATABASE_URL`     | Optional — leave unset and `npm run dev` provisions a local Postgres via Docker Compose automatically. Set it to point at an existing Postgres instance instead |
-   | `LOG_LEVEL`        | Optional — one of `trace`, `debug`, `info`, `warning`, `error`, `fatal`. Defaults to `debug` in development, `info` in production |
-   | `ENABLE_WORKER`    | Optional — `"true"` to expose the Worker Status page and avatar menu item. Defaults to disabled |
+   Generate an application secret and paste it into `BETTER_AUTH_SECRET`:
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   | Variable | Local development value |
+   | --- | --- |
+   | `BETTER_AUTH_SECRET` | Generated secret, at least 32 characters |
+   | `BETTER_AUTH_URL` | `http://localhost:3000` |
+   | `AUTH_OIDC_ID` | `hackathon-template` (public client, no client secret) |
+   | `AUTH_OIDC_ISSUER` | `http://localhost:8080/default` |
+   | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/postgres` |
+   | `LOG_LEVEL` | Optional: `trace`, `debug`, `info`, `warning`, `error`, `fatal` |
+   | `ENABLE_WORKER` | Optional: `true` to expose Worker Status; defaults to disabled |
+
+   Authentication is always enabled. The local mock provider runs the same OIDC/PKCE
+   flow as a deployed identity provider; there is no development login bypass.
 
 4. **Run** the dev server:
    ```bash
    npm run dev
    ```
-   The `predev` script (`scripts/ensure-db.sh`) finds or starts a local Postgres (Docker Compose, then a bare local install, then your configured `DATABASE_URL`) and applies pending migrations before the server starts. Open [http://localhost:3000](http://localhost:3000) — you should see the landing page.
+   `predev` starts or checks PostgreSQL, starts the local mock issuer when needed,
+   waits for OIDC discovery, and applies migrations. Open [http://localhost:3000](http://localhost:3000)
+   and choose **Sign in with SSO**. On the mock login screen, enter an email address
+   such as `developer@example.com` as the username/subject. It becomes your email and display name.
+
+   For real SSO, replace `AUTH_OIDC_ID` and `AUTH_OIDC_ISSUER` with the organiser's values.
+   Register `<BETTER_AUTH_URL>/api/auth/callback/oidc` as the redirect URI on a public
+   client with PKCE enabled. Use the same issuer URL from the browser and the Next.js
+   server; containerised development needs a hostname reachable from both.
+
+### Resetting an existing template database
+
+This refactor replaces the Auth.js migration baseline. Existing users, accounts,
+sessions and verification data are intentionally not migrated. To reset an existing
+**local template database**, stop the app, verify `DATABASE_URL` points to that local
+PostgreSQL database, then run:
+
+```bash
+docker compose up -d
+npx prisma migrate reset --force
+npm run prisma:generate
+npm run dev
+```
+
+The reset deletes all data in the configured database. Fresh databases use the new
+baseline automatically. Existing deployed template databases must also be recreated
+before the next deployment; `prisma migrate deploy` cannot reconcile the old baseline.
+Old Auth.js cookies are ignored and users must sign in again.
 
 ## Building your app
 
@@ -49,13 +84,11 @@ A Next.js 16 hackathon starter with OIDC SSO auth, PostgreSQL, and Claude Code b
 Create `src/app/my-page/page.tsx`. To make it authenticated:
 
 ```typescript
-import { auth } from "@/lib/auth"
-import { redirect } from "next/navigation"
+import { requireSession } from "@/lib/session"
 import { PageLayout } from "@/components/page-layout"
 
 export default async function MyPage() {
-  const session = await auth()
-  if (!session?.user) redirect("/signin")
+  const session = await requireSession()
 
   return (
     <PageLayout user={session.user}>
@@ -65,7 +98,8 @@ export default async function MyPage() {
 }
 ```
 
-Then add `"/my-page"` to `PROTECTED_PATHS` in `src/proxy.ts`.
+Then add `"/my-page"` to `PROTECTED_PATHS` in `src/proxy.ts` for an optimistic redirect.
+Every protected Server Action must also call `requireSession()` before reading or changing protected data.
 
 ### Add a database model
 
@@ -181,21 +215,20 @@ Postgres is provisioned in-cluster via a CNPG `Cluster` resource (toggle with `p
 ### Deploying manually
 
 ```bash
+. assume <profile>
 aws eks update-kubeconfig --name <cluster> --region ap-southeast-2
 
 # Staging
 helm upgrade --install <app>-staging deploy/chart \
   -f deploy/chart/values.yaml -f deploy/chart/values-staging.yaml \
   --namespace app-<app>-staging --create-namespace \
-  --set appName=<app> --set image.repository=<ecr-repo> --set image.tag=staging \
-  --set-string secret.authSecret=<auth-secret> --wait
+  --set appName=<app> --set image.repository=<ecr-repo> --set image.tag=staging --wait
 
 # Production (image.tag is always an explicit semver — never "latest")
 helm upgrade --install <app> deploy/chart \
   -f deploy/chart/values.yaml -f deploy/chart/values-production.yaml \
   --namespace app-<app> --create-namespace \
-  --set appName=<app> --set image.repository=<ecr-repo> --set image.tag=1.2.3 \
-  --set-string secret.authSecret=<auth-secret> --wait
+  --set appName=<app> --set image.repository=<ecr-repo> --set image.tag=1.2.3 --wait
 ```
 
 Prefer the scripts over hand-rolled commands where possible — `deploy/scripts/deploy.sh <env> <image-tag> <cluster> <region> <ecr-registry-base>` derives `<app>` and all the names above for you.
@@ -216,19 +249,33 @@ Prefer the scripts over hand-rolled commands where possible — `deploy/scripts/
 | ----- | ----------- |
 | TeamCity Context Parameters (Administration > project > Versioned Settings > Context Parameters) | `EcrAccountNumber`, `EcrConnectionName`, `AwsConnectionId`, `EksClusterName` — read by `.teamcity/Variables.kt` via `DslContext.getParameter(...)`. Nothing account- or cluster-specific is ever committed to the repo |
 | `deploy/chart/values-staging.yaml` / `values-production.yaml` | `ingress.host` — the fully-qualified hostname for each environment |
-| TeamCity project params | `staging.authSecret` / `production.authSecret` (password params, blank by default so a redeploy doesn't clobber the secret already in the cluster) |
+| Shared SSM secrets | `better-auth-secret` (seed using `deploy/scripts/seed-secrets.py` after Granted authentication) |
+| Chart `config` | `AUTH_OIDC_ID` and `AUTH_OIDC_ISSUER` for the real public OIDC client |
 | ECR | Apply `deploy/ecr.yaml` (Crossplane `Repository`) once per environment before the first `BuildAndPublish` run |
 | Git remote (`origin`) | Must be configured on the build agent (TeamCity's default checkout) — the app name is derived from it |
 
 ## Local development
 
-Local Postgres runs via `docker-compose.yml`, started automatically by the `predev` script (`scripts/ensure-db.sh`) — no manual `docker compose up` needed unless you want to manage it yourself.
+PostgreSQL and `ghcr.io/navikt/mock-oauth2-server:6.1.1` run via `docker-compose.yml`.
+`predev` checks PostgreSQL (`scripts/ensure-db.sh`) and OIDC (`scripts/ensure-oidc.mjs`)
+before applying migrations. To manage services manually, run `docker compose up -d`.
+
+If another project uses ports 5432 or 8080, set `POSTGRES_PORT` and
+`MOCK_OAUTH2_PORT` in `.env`, and update `DATABASE_URL` and `AUTH_OIDC_ISSUER`
+to use those same ports. For example, use 5433 and 8081 respectively.
+
+The mock server reads `docker/mock-oauth2-server.json` as a read-only mounted file.
+Its `${clientId}` and `${subject}` placeholders are passed literally, without Compose
+interpolation. The server is bound to loopback and is for local development only.
+Production uses the real issuer configured through Helm. Sign-out clears the app
+session and returns home; it does not end the identity provider's SSO session.
 
 ### Ports
 
 | Port | Service                                 |
 | ---- | --------------------------------------- |
 | 3000 | Next.js dev server                      |
+| 8080 | Mock OIDC provider |
 | 5432 | PostgreSQL (Docker Compose)             |
 | 5555 | Prisma Studio (`npm run prisma:studio`) |
 

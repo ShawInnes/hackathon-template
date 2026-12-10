@@ -1,8 +1,13 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { signInAction } from "@/lib/actions/sign-in"
 import { Navbar } from "./navbar"
 
 vi.mock("@/lib/auth", () => ({
   auth: vi.fn(),
+}))
+
+vi.mock("@/lib/actions/sign-in", () => ({
+  signInAction: vi.fn(),
 }))
 
 vi.mock("@/lib/actions/sign-out", () => ({
@@ -24,14 +29,15 @@ vi.mock("next/link", () => ({
 }))
 
 describe("Navbar", () => {
-  it("renders sign-in button when user is not authenticated", () => {
+  it("starts OIDC directly when an unauthenticated user clicks sign in", async () => {
     render(<Navbar user={null} />)
-    expect(screen.getByText(/sign in/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }))
+    await waitFor(() => expect(signInAction).toHaveBeenCalledOnce())
   })
 
   it("renders user name when authenticated", () => {
     render(<Navbar user={{ name: "Ada Lovelace", email: "ada@example.com", image: null }} />)
-    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Ada Lovelace/ })).toBeInTheDocument()
   })
 
   it("does not show sign-in button when authenticated", () => {

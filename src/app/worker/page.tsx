@@ -1,5 +1,5 @@
-import { auth } from "@/lib/auth"
-import { notFound, redirect } from "next/navigation"
+import { requireSession } from "@/lib/session"
+import { notFound } from "next/navigation"
 import { env } from "@/lib/env"
 import { PageLayout } from "@/components/page-layout"
 import { getQueueStats, getRecentJobs, jobStatus, type JobRow } from "@/lib/jobs/status"
@@ -36,11 +36,7 @@ export default async function WorkerStatusPage() {
     notFound()
   }
 
-  const session = await auth()
-
-  if (!session?.user) {
-    redirect("/signin")
-  }
+  const session = await requireSession()
 
   const [stats, jobs] = await Promise.all([getQueueStats(), getRecentJobs()])
 

@@ -6,7 +6,10 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate
-RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npm run build
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
+    BETTER_AUTH_SECRET="build-only-placeholder-secret-not-for-runtime" \
+    BETTER_AUTH_URL="http://localhost:3000" \
+    AUTH_OIDC_ID="build" AUTH_OIDC_ISSUER="http://localhost:8080/default" npm run build
 
 # Assemble an explicit runtime allowlist; never copy the build context wholesale.
 # Keep lockfile-installed dependencies, including Prisma and tsx, for workers.

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import warnings
 
-RESERVED = {"DATABASE_URL", "PORT", "AUTH_URL", "APP_BASE_URL", "APP_NAME", "NAMESPACE", "AUTH_ENABLED"}
+RESERVED = {"DATABASE_URL", "PORT", "BETTER_AUTH_URL", "APP_BASE_URL", "APP_NAME", "NAMESPACE"}
 
 
 def run(args):
@@ -71,7 +71,7 @@ def discover_secrets(root, extra_files=()):
             names += re.findall(r"^\s*([A-Z][A-Z0-9_]*)\s*:\s*z\.", content, re.MULTILINE)
         label = str(file.relative_to(root)) if file.is_relative_to(root) else str(file)
         for key in names:
-            if is_secret_name(key) and key != "AUTH_SECRET":
+            if is_secret_name(key) and key != "BETTER_AUTH_SECRET":
                 sources.setdefault(key, set()).add(label)
     return {key: sorted(locations) for key, locations in sorted(sources.items())}
 
@@ -125,8 +125,8 @@ def seed_parameter(key, path, aws, args):
             return
         if check.returncode and "ParameterNotFound" not in check.stderr:
             raise RuntimeError(f"Cannot check {name}; verify AWS credentials and SSM read permissions")
-    if key == "AUTH_SECRET" and not exists:
-        value = secret_value("AUTH_SECRET value (hidden; Enter generates a random secret): ")
+    if key == "BETTER_AUTH_SECRET" and not exists:
+        value = secret_value("BETTER_AUTH_SECRET value (hidden; Enter generates a random secret): ")
         if not value:
             value = secrets.token_urlsafe(48)
     else:
@@ -176,7 +176,7 @@ def main():
     aws = ["aws"] + (["--region", args.region] if args.region else [])
     print(f"Shared SSM path: {path} (staging and production)")
     print("Existing values are kept unless --overwrite is supplied.")
-    seed_parameter("AUTH_SECRET", path, aws, args)
+    seed_parameter("BETTER_AUTH_SECRET", path, aws, args)
     offer_discovered(candidates, path, aws, args)
     while True:
         entered = input("Variable name (Enter to finish): ").strip()

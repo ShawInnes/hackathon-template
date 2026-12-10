@@ -19,8 +19,6 @@ ingress:
   className: nginx
   host: ""
   extraHosts: []
-auth:
-  enabled: false
 config: {}
 externalSecret:
   refreshInterval: 1h

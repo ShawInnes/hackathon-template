@@ -41,9 +41,9 @@ do not override it in environment values. The seed command renders the base
 values and has no environment argument.
 
 All immediate child parameters with lowercase kebab-case names are discovered.
-For example `auth-secret` becomes `AUTH_SECRET`, `openai-api-key` becomes
+For example `better-auth-secret` becomes `BETTER_AUTH_SECRET`, `openai-api-key` becomes
 `OPENAI_API_KEY`, and `resend-api-key` becomes `RESEND_API_KEY`. Nested paths are
-excluded. `auth-secret` is explicitly required. The store's IAM role needs
+excluded. `better-auth-secret` is explicitly required. The store's IAM role needs
 `ssm:GetParametersByPath`, `ssm:GetParameter` and KMS decryption where applicable.
 Discovery and key rewriting follow the
 [External Secrets rewrite documentation](https://external-secrets.io/latest/guides/datafrom-rewrite/).
@@ -52,11 +52,12 @@ Run the interactive bootstrap once from the repository root using Python 3.9+,
 Helm, AWS CLI and credentials with SSM read/write and the relevant KMS permissions:
 
 ```sh
+. assume <profile>
 python3 deploy/scripts/seed-secrets.py --region ap-southeast-2
 ```
 
-The command prints the shared path, checks `AUTH_SECRET` first, then repeatedly
-asks for a variable name and a hidden value. For a new `AUTH_SECRET`, enter the
+The command prints the shared path, checks `BETTER_AUTH_SECRET` first, then repeatedly
+asks for a variable name and a hidden value. For a new `BETTER_AUTH_SECRET`, enter the
 current secret or press Enter to generate a random one. For other variables,
 enter names such as `OPENAI_API_KEY` or `openai-api-key`, followed by a non-empty
 value. Press Enter at the variable-name prompt to finish. No input file is needed.
@@ -66,7 +67,7 @@ The command scans root `.env.example`, `.env.sample`, `.env.template` and their
 in application code under `src/`, `worker/` and `scripts/`. It suggests names
 containing secret/token/password/passphrase or API/private/access/signing/encryption
 key markers, shows their source files, and asks `Seed <NAME>? [y/N]` before asking
-for a hidden value. AUTH_SECRET is handled first and is not suggested twice.
+for a hidden value. BETTER_AUTH_SECRET is handled first and is not suggested twice.
 Public variables and chart-managed keys are excluded. Generated/build/dependency
 code and symlink files are skipped. Local `.env` and `.env.local` files are not
 scanned by default, and example values are never used or executed.
@@ -79,7 +80,7 @@ variable names only; their values are never used.
 
 Existing parameters are kept without asking for their values. Use `--overwrite`
 to supply replacement values interactively; pressing Enter at an existing value
-keeps it, including AUTH_SECRET. Use `--dry-run` to preview parameter names without
+keeps it, including BETTER_AUTH_SECRET. Use `--dry-run` to preview parameter names without
 calling AWS. Optional `--kms-key-id` selects a customer-managed KMS key.
 Secret input requires an interactive terminal and is never echoed. Values are
 sent as SecureStrings through a mode-0600 temporary file, never printed or put in
@@ -87,8 +88,7 @@ process arguments. Each parameter is saved as it is entered; stopping bootstrap
 leaves already-seeded parameters intact. Seed credentials are operator credentials;
 deployment jobs do not need SSM write access.
 
-Reserve `DATABASE_URL`, `PORT`, `AUTH_URL`, `APP_BASE_URL`, `APP_NAME`, `NAMESPACE`
-and `AUTH_ENABLED` for the chart. Put non-secret application settings in `config`
+Reserve `DATABASE_URL`, `PORT`, `BETTER_AUTH_URL`, `APP_BASE_URL`, `APP_NAME` and `NAMESPACE` for the chart. Put non-secret application settings in `config`
 using their exact environment variable names, for example `INITIAL_ADMIN_EMAILS`.
 The two base URLs always use `https://<ingress.host>`. OIDC public client IDs and
 issuers can be in `config`, or SSM as `auth-oidc-id` and `auth-oidc-issuer`.
@@ -150,3 +150,21 @@ Run `deploy/scripts/validate.sh` to syntax-check shell scripts, lint the chart a
 render both environments. It also runs in Build & Publish before the Docker build.
 Run `python3 -m unittest discover -s deploy/tests` for isolated deployment, seed and
 entrypoint behavior checks. Tests use mocks and do not access AWS or Kubernetes.
+
+
+### Better Auth configuration
+
+Authentication is always enabled; the old `auth.enabled` chart option and
+`AUTH_ENABLED` variable are removed. Set `AUTH_OIDC_ID` and `AUTH_OIDC_ISSUER` in
+chart `config` (or their SSM equivalents) to the real public OIDC client and issuer.
+Register `https://<ingress.host>/api/auth/callback/oidc` with PKCE enabled.
+The Compose mock issuer is only for local development.
+
+The application now requires `BETTER_AUTH_SECRET` (at least 32 characters), sourced
+from `<shared-path>/better-auth-secret`, and `BETTER_AUTH_URL`, derived from the
+ingress host. Existing `auth-secret` parameters are not read by the new application.
+Seed the replacement key through Granted before deploying.
+
+The Prisma migration baseline was replaced. Existing template databases must be
+recreated before rollout; users, accounts and sessions are not migrated. Do not run
+the new image against an old Auth.js database. See the README reset instructions.

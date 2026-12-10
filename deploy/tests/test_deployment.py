@@ -119,7 +119,7 @@ class SeedTests(unittest.TestCase):
 
     def test_new_values_and_generated_auth(self):
         writes, _, _, _ = self.seed_values(["OPENAI_API_KEY"], ["", "top-secret"])
-        self.assertEqual([x["Name"] for x in writes], ["/custom/example/auth-secret", "/custom/example/openai-api-key"])
+        self.assertEqual([x["Name"] for x in writes], ["/custom/example/better-auth-secret", "/custom/example/openai-api-key"])
         self.assertTrue(all(x["Type"] == "SecureString" and not x["Overwrite"] for x in writes))
         self.assertGreaterEqual(len(writes[0]["Value"]), 32)
 
@@ -152,14 +152,14 @@ class SeedTests(unittest.TestCase):
         writes, output, _, calls = self.seed_values(values=["top-secret"], flags=["--dry-run"])
         self.assertEqual(writes, [])
         self.assertEqual(calls, 0)
-        self.assertIn("Would seed /custom/example/auth-secret", output)
+        self.assertIn("Would seed /custom/example/better-auth-secret", output)
 
     def test_access_denied_never_writes(self):
         with self.assertRaises(RuntimeError):
             self.seed_values(denied=True)
 
     def test_invalid_and_reserved_names_reprompt(self):
-        writes, output, _, _ = self.seed_values(["BAD__KEY", "AUTH_URL", "DATABASE_URL", "PORT", "OPENAI_API_KEY"], ["", "top-secret"])
+        writes, output, _, _ = self.seed_values(["BAD__KEY", "BETTER_AUTH_URL", "DATABASE_URL", "PORT", "OPENAI_API_KEY"], ["", "top-secret"])
         self.assertEqual(len(writes), 2)
         self.assertIn("managed by the chart", output)
 
@@ -192,7 +192,7 @@ class SeedTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".env.example").write_text(
-                'AUTH_SECRET="example-secret"\nexport OPENAI_API_KEY="do-not-load"\n'
+                'BETTER_AUTH_SECRET="example-secret"\nexport OPENAI_API_KEY="do-not-load"\n'
                 '# OPTIONAL_TOKEN=""\nAUTH_OIDC_ID=""\nDATABASE_URL=""\n'
                 'NEXT_PUBLIC_API_KEY=""\nINITIAL_ADMIN_EMAILS=""\n')
             (root / ".env.local").write_text('LOCAL_ONLY_SECRET="never-read"\n')

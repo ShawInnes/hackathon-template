@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth"
+import { getSession } from "@/lib/session"
 import { PageLayout } from "@/components/page-layout"
 import { Center } from "@astryxdesign/core/Center"
 import { Heading } from "@astryxdesign/core/Heading"
@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text"
 import { VStack } from "@astryxdesign/core/VStack"
 
 export default async function HomePage() {
-  const session = await auth()
+  const session = await getSession()
   const user = session?.user
 
   return (

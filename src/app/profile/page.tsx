@@ -1,5 +1,4 @@
-import { auth } from "@/lib/auth"
-import { redirect } from "next/navigation"
+import { requireSession } from "@/lib/session"
 import { PageLayout } from "@/components/page-layout"
 import { Card } from "@astryxdesign/core/Card"
 import { Heading } from "@astryxdesign/core/Heading"
@@ -8,11 +7,7 @@ import { VStack } from "@astryxdesign/core/VStack"
 import { HStack } from "@astryxdesign/core/HStack"
 
 export default async function ProfilePage() {
-  const session = await auth()
-
-  if (!session?.user) {
-    redirect("/signin")
-  }
+  const session = await requireSession()
 
   const user = session.user
 

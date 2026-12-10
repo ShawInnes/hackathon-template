@@ -1,15 +1,11 @@
-import { signIn } from "@/lib/auth"
+import { signInAction } from "@/lib/actions/sign-in"
 import { Card } from "@astryxdesign/core/Card"
 import { Heading } from "@astryxdesign/core/Heading"
 import { Text } from "@astryxdesign/core/Text"
 import { Button } from "@astryxdesign/core/Button"
 import { VStack } from "@astryxdesign/core/VStack"
 
-interface SignInCardProps {
-  authEnabled: boolean
-}
-
-export function SignInCard({ authEnabled }: SignInCardProps) {
+export function SignInCard({ hasError = false }: { hasError?: boolean }) {
   return (
     <Card width={384}>
       <VStack gap={4} align="center">
@@ -17,22 +13,15 @@ export function SignInCard({ authEnabled }: SignInCardProps) {
           <Heading level={1} justify="center">
             Welcome
           </Heading>
-          <Text color="secondary">
-            {authEnabled ? "Sign in to access the app" : "DEV mode — This is NOT real security!"}
-          </Text>
+          <Text color="secondary">Sign in to access the app</Text>
         </VStack>
-        <form
-          action={async () => {
-            "use server"
-            await signIn("oidc")
-          }}
-          className="w-full"
-        >
-          <Button
-            type="submit"
-            label={authEnabled ? "Sign in with SSO" : "Continue as Dev User"}
-            width="100%"
-          />
+        {hasError && (
+          <Text role="alert" justify="center">
+            Sign-in failed. Please try again or contact your identity provider administrator.
+          </Text>
+        )}
+        <form action={signInAction} className="w-full">
+          <Button type="submit" label="Sign in with SSO" width="100%" />
         </form>
       </VStack>
     </Card>

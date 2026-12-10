@@ -1,0 +1,21 @@
+{
+  "interactiveLogin": true,
+  "httpServer": "NettyWrapper",
+  "tokenCallbacks": [
+    {
+      "issuerId": "default",
+      "requestMappings": [
+        {
+          "requestParam": "subject",
+          "match": ".*",
+          "claims": {
+            "aud": ["${clientId}"],
+            "email": "${subject}",
+            "email_verified": true,
+            "name": "${subject}"
+          }
+        }
+      ]
+    }
+  ]
+}
